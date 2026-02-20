@@ -1,0 +1,969 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BookGen — Automated Book Generation System</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Playfair+Display:wght@700&display=swap" rel="stylesheet" />
+  <style>
+    /* ─── Reset & Base ───────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:         #0d0f1a;
+      --bg2:        #12152a;
+      --bg3:        #1a1f3a;
+      --card:       #161b34;
+      --border:     rgba(255,255,255,0.07);
+      --accent:     #6366f1;
+      --accent2:    #8b5cf6;
+      --accent3:    #06b6d4;
+      --green:      #10b981;
+      --yellow:     #f59e0b;
+      --red:        #ef4444;
+      --text:       #e2e8f0;
+      --text-dim:   #94a3b8;
+      --text-faint: #475569;
+      --radius:     14px;
+      --radius-sm:  8px;
+      --glow:       0 0 40px rgba(99,102,241,0.15);
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ─── Animated Background ─────────────────────────────────────────── */
+    .bg-orbs {
+      position: fixed; inset: 0; pointer-events: none; z-index: 0;
+      overflow: hidden;
+    }
+    .orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(80px);
+      opacity: 0.12;
+      animation: float 8s ease-in-out infinite;
+    }
+    .orb1 { width: 500px; height: 500px; background: var(--accent);  top: -100px; left: -100px; animation-delay: 0s; }
+    .orb2 { width: 400px; height: 400px; background: var(--accent2); bottom: -100px; right: 10%; animation-delay: 3s; }
+    .orb3 { width: 300px; height: 300px; background: var(--accent3); top: 40%; left: 50%; animation-delay: 1.5s; }
+
+    @keyframes float {
+      0%, 100% { transform: translateY(0px) scale(1); }
+      50% { transform: translateY(-30px) scale(1.05); }
+    }
+
+    /* ─── Layout ──────────────────────────────────────────────────────── */
+    .app { position: relative; z-index: 1; display: flex; flex-direction: column; min-height: 100vh; }
+
+    /* ─── Header ──────────────────────────────────────────────────────── */
+    header {
+      padding: 20px 40px;
+      background: rgba(13,15,26,0.8);
+      backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky; top: 0; z-index: 100;
+    }
+    .logo {
+      display: flex; align-items: center; gap: 12px;
+    }
+    .logo-icon {
+      width: 40px; height: 40px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px;
+      box-shadow: var(--glow);
+    }
+    .logo-text { font-family: 'Playfair Display', serif; font-size: 22px; font-weight: 700; }
+    .logo-sub  { font-size: 11px; color: var(--text-dim); font-weight: 400; letter-spacing: 0.5px; }
+
+    .header-actions { display: flex; gap: 10px; align-items: center; }
+
+    .btn {
+      padding: 9px 20px;
+      border-radius: var(--radius-sm);
+      border: none;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+      font-family: 'Inter', sans-serif;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #fff;
+      box-shadow: 0 4px 15px rgba(99,102,241,0.3);
+    }
+    .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(99,102,241,0.4); }
+    .btn-ghost {
+      background: var(--bg3);
+      color: var(--text-dim);
+      border: 1px solid var(--border);
+    }
+    .btn-ghost:hover { background: var(--bg2); color: var(--text); }
+
+    .api-indicator {
+      display: flex; align-items: center; gap: 6px;
+      font-size: 12px; color: var(--text-dim);
+    }
+    .api-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); animation: pulse 2s infinite; }
+    .api-dot.error { background: var(--red); }
+    @keyframes pulse { 0%,100%{opacity:1;} 50%{opacity:0.4;} }
+
+    /* ─── Main ────────────────────────────────────────────────────────── */
+    main { flex: 1; padding: 40px; max-width: 1400px; margin: 0 auto; width: 100%; }
+
+    /* ─── Stats Row ───────────────────────────────────────────────────── */
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+      margin-bottom: 32px;
+    }
+    .stat-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 24px;
+      position: relative;
+      overflow: hidden;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .stat-card:hover { transform: translateY(-2px); box-shadow: var(--glow); }
+    .stat-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+    }
+    .stat-value { font-size: 32px; font-weight: 800; color: var(--text); }
+    .stat-label { font-size: 12px; color: var(--text-dim); margin-top: 4px; }
+    .stat-icon  { position: absolute; right: 20px; top: 20px; font-size: 26px; opacity: 0.15; }
+
+    /* ─── Two-col Layout ──────────────────────────────────────────────── */
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1fr 1.6fr;
+      gap: 24px;
+      align-items: start;
+    }
+
+    /* ─── Panel / Card ────────────────────────────────────────────────── */
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .panel-header {
+      padding: 18px 24px;
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .panel-title { font-size: 15px; font-weight: 700; }
+    .panel-body  { padding: 20px 24px; }
+
+    /* ─── Form ────────────────────────────────────────────────────────── */
+    .form-group { margin-bottom: 16px; }
+    label { display: block; font-size: 12px; font-weight: 600; color: var(--text-dim); margin-bottom: 6px; letter-spacing: 0.3px; }
+    input[type="text"], textarea, select {
+      width: 100%;
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      color: var(--text);
+      font-family: 'Inter', sans-serif;
+      font-size: 13px;
+      padding: 10px 14px;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    input[type="text"]:focus, textarea:focus, select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(99,102,241,0.15);
+    }
+    textarea { resize: vertical; min-height: 80px; }
+    select option { background: var(--bg3); }
+
+    /* ─── Book List ───────────────────────────────────────────────────── */
+    .book-item {
+      padding: 16px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg2);
+      margin-bottom: 10px;
+      cursor: pointer;
+      transition: all 0.2s;
+      position: relative;
+    }
+    .book-item:hover { border-color: var(--accent); background: var(--bg3); transform: translateX(3px); }
+    .book-item.active { border-color: var(--accent); background: rgba(99,102,241,0.08); }
+    .book-item-title { font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+    .book-item-meta  { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+    /* ─── Badges / Pills ──────────────────────────────────────────────── */
+    .badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 3px 9px;
+      border-radius: 20px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .badge-pending    { background: rgba(99,102,241,0.15);  color: var(--accent); }
+    .badge-outline    { background: rgba(245,158,11,0.15);  color: var(--yellow); }
+    .badge-chapters   { background: rgba(6,182,212,0.15);   color: var(--accent3); }
+    .badge-done       { background: rgba(16,185,129,0.15);  color: var(--green); }
+    .badge-paused     { background: rgba(239,68,68,0.15);   color: var(--red); }
+    .badge-compilation{ background: rgba(139,92,246,0.15);  color: var(--accent2); }
+
+    /* ─── Detail Panel ────────────────────────────────────────────────── */
+    .detail-header {
+      display: flex; justify-content: space-between; align-items: flex-start;
+      margin-bottom: 20px;
+    }
+    .detail-title    { font-family: 'Playfair Display', serif; font-size: 22px; font-weight: 700; flex: 1; }
+    .detail-actions  { display: flex; gap: 8px; flex-shrink: 0; }
+
+    /* ─── Pipeline Progress ───────────────────────────────────────────── */
+    .pipeline-track {
+      display: flex; gap: 0;
+      margin: 20px 0;
+      position: relative;
+    }
+    .pipeline-track::before {
+      content: '';
+      position: absolute;
+      top: 16px; left: 16px; right: 16px;
+      height: 2px;
+      background: var(--border);
+      z-index: 0;
+    }
+    .pipeline-step {
+      flex: 1;
+      text-align: center;
+      position: relative;
+      z-index: 1;
+    }
+    .step-dot {
+      width: 32px; height: 32px;
+      border-radius: 50%;
+      background: var(--bg3);
+      border: 2px solid var(--border);
+      margin: 0 auto 8px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 13px;
+      transition: all 0.3s;
+    }
+    .step-dot.done    { background: var(--green);  border-color: var(--green);  box-shadow: 0 0 12px rgba(16,185,129,0.4); }
+    .step-dot.active  { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 12px rgba(99,102,241,0.4); animation: stepPulse 1.5s infinite; }
+    .step-dot.paused  { background: var(--red);    border-color: var(--red); }
+    @keyframes stepPulse { 0%,100%{box-shadow: 0 0 8px rgba(99,102,241,0.4);} 50%{box-shadow: 0 0 20px rgba(99,102,241,0.7);} }
+    .step-label { font-size: 10px; color: var(--text-dim); font-weight: 500; white-space: nowrap; }
+
+    /* ─── Tabs ────────────────────────────────────────────────────────── */
+    .tabs { display: flex; gap: 2px; background: var(--bg3); border-radius: var(--radius-sm); padding: 4px; margin-bottom: 20px; }
+    .tab {
+      flex: 1; padding: 8px; border-radius: 6px;
+      text-align: center; font-size: 12px; font-weight: 600;
+      cursor: pointer; color: var(--text-dim);
+      transition: all 0.2s; border: none; background: transparent;
+      font-family: 'Inter', sans-serif;
+    }
+    .tab.active { background: var(--card); color: var(--text); box-shadow: 0 1px 4px rgba(0,0,0,0.3); }
+
+    /* ─── Chapter List ────────────────────────────────────────────────── */
+    .chapter-item {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--bg2);
+      margin-bottom: 10px;
+      overflow: hidden;
+    }
+    .chapter-header {
+      padding: 12px 16px;
+      display: flex; align-items: center; justify-content: space-between;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .chapter-header:hover { background: var(--bg3); }
+    .chapter-num { font-size: 11px; font-weight: 700; color: var(--accent); margin-right: 10px; }
+    .chapter-title-text { font-size: 13px; font-weight: 600; flex: 1; }
+    .chapter-chevron { font-size: 12px; color: var(--text-dim); transition: transform 0.2s; }
+    .chapter-chevron.open { transform: rotate(180deg); }
+    .chapter-body { display: none; padding: 16px; border-top: 1px solid var(--border); }
+    .chapter-body.open { display: block; }
+    .chapter-content { font-size: 13px; line-height: 1.7; color: var(--text-dim); white-space: pre-wrap; max-height: 200px; overflow-y: auto; }
+    .chapter-summary { margin-top: 12px; padding: 10px; background: rgba(99,102,241,0.06); border-radius: 6px; border-left: 3px solid var(--accent); font-size: 12px; color: var(--text-dim); font-style: italic; }
+    .chapter-regen-form { margin-top: 12px; display: flex; gap: 8px; }
+    .chapter-regen-form input { flex: 1; font-size: 12px; padding: 8px 10px; }
+    .btn-sm { padding: 6px 12px; font-size: 11px; }
+
+    /* ─── Outline Box ─────────────────────────────────────────────────── */
+    .outline-box {
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 14px;
+      font-size: 13px;
+      line-height: 1.7;
+      color: var(--text-dim);
+      white-space: pre-wrap;
+      max-height: 300px;
+      overflow-y: auto;
+    }
+
+    /* ─── Edit Fields ─────────────────────────────────────────────────── */
+    .edit-section {
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 16px;
+      margin-bottom: 12px;
+    }
+    .edit-section-title { font-size: 11px; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 12px; }
+
+    /* ─── Toast ───────────────────────────────────────────────────────── */
+    #toast-container { position: fixed; bottom: 30px; right: 30px; z-index: 9999; display: flex; flex-direction: column; gap: 10px; }
+    .toast {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 12px 18px;
+      font-size: 13px;
+      box-shadow: 0 8px 30px rgba(0,0,0,0.4);
+      display: flex; align-items: center; gap: 10px;
+      animation: slideUp 0.3s ease;
+      min-width: 260px;
+    }
+    .toast.success { border-left: 3px solid var(--green); }
+    .toast.error   { border-left: 3px solid var(--red); }
+    .toast.info    { border-left: 3px solid var(--accent); }
+    @keyframes slideUp { from{transform:translateY(20px);opacity:0;} to{transform:translateY(0);opacity:1;} }
+
+    /* ─── Empty State ─────────────────────────────────────────────────── */
+    .empty-state { text-align: center; padding: 60px 20px; color: var(--text-dim); }
+    .empty-state .empty-icon { font-size: 50px; opacity: 0.3; margin-bottom: 14px; }
+    .empty-state p { font-size: 14px; margin-top: 8px; }
+
+    /* ─── Loading ─────────────────────────────────────────────────────── */
+    .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid rgba(255,255,255,0.3); border-top-color: #fff; border-radius: 50%; animation: spin 0.7s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ─── Scrollbar ───────────────────────────────────────────────────── */
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--bg3); border-radius: 4px; }
+
+    /* ─── Responsive ──────────────────────────────────────────────────── */
+    @media (max-width: 900px) {
+      main { padding: 20px; }
+      .main-grid { grid-template-columns: 1fr; }
+      .stats-row { grid-template-columns: repeat(2, 1fr); }
+      header { padding: 16px 20px; }
+    }
+    @media (max-width: 500px) {
+      .stats-row { grid-template-columns: 1fr 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Animated background -->
+<div class="bg-orbs">
+  <div class="orb orb1"></div>
+  <div class="orb orb2"></div>
+  <div class="orb orb3"></div>
+</div>
+
+<div class="app">
+
+  <!-- ─── Header ──────────────────────────────────────────────────────── -->
+  <header>
+    <div class="logo">
+      <div class="logo-icon">📚</div>
+      <div>
+        <div class="logo-text">BookGen</div>
+        <div class="logo-sub">Automated Book Generation System</div>
+      </div>
+    </div>
+    <div class="header-actions">
+      <div class="api-indicator">
+        <div class="api-dot" id="api-dot"></div>
+        <span id="api-status">Connecting…</span>
+      </div>
+      <button class="btn btn-ghost" onclick="refreshAll()">↻ Refresh</button>
+      <button class="btn btn-primary" onclick="openNewBookModal()">＋ New Book</button>
+    </div>
+  </header>
+
+  <!-- ─── Main ─────────────────────────────────────────────────────────── -->
+  <main>
+    <!-- Stats -->
+    <div class="stats-row">
+      <div class="stat-card">
+        <div class="stat-icon">📖</div>
+        <div class="stat-value" id="stat-total">—</div>
+        <div class="stat-label">Total Books</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">✅</div>
+        <div class="stat-value" id="stat-done">—</div>
+        <div class="stat-label">Completed</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">⚙️</div>
+        <div class="stat-value" id="stat-active">—</div>
+        <div class="stat-label">In Progress</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">⏸️</div>
+        <div class="stat-value" id="stat-paused">—</div>
+        <div class="stat-label">Paused</div>
+      </div>
+    </div>
+
+    <!-- Two-col grid -->
+    <div class="main-grid">
+
+      <!-- ─── Left: Book List + Add Form ────────────────────────────── -->
+      <div style="display:flex; flex-direction:column; gap:20px;">
+
+        <!-- Add New Book -->
+        <div class="panel" id="add-panel">
+          <div class="panel-header">
+            <div class="panel-title">➕ Add New Book</div>
+          </div>
+          <div class="panel-body">
+            <div class="form-group">
+              <label>Book Title *</label>
+              <input type="text" id="nb-title" placeholder="e.g. The Rise of Artificial Intelligence" />
+            </div>
+            <div class="form-group">
+              <label>Notes Before Outline *</label>
+              <textarea id="nb-notes-before" placeholder="Describe the book's goals, audience, tone, key topics…"></textarea>
+            </div>
+            <div class="form-group">
+              <label>Outline Status</label>
+              <select id="nb-outline-status">
+                <option value="no_notes_needed">No Notes Needed — Proceed</option>
+                <option value="yes">Yes — I will provide review notes</option>
+                <option value="no">No — Paused</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Final Review Status</label>
+              <select id="nb-final-status">
+                <option value="no">No — Paused</option>
+                <option value="no_notes_needed">No Notes Needed — Compile when ready</option>
+              </select>
+            </div>
+            <button class="btn btn-primary" style="width:100%" onclick="createBook()">
+              <span id="create-btn-text">Create & Start Pipeline</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Book List -->
+        <div class="panel">
+          <div class="panel-header">
+            <div class="panel-title">📚 All Books</div>
+            <span id="book-count" style="font-size:12px;color:var(--text-dim)"></span>
+          </div>
+          <div class="panel-body" style="max-height:460px;overflow-y:auto;">
+            <div id="book-list">
+              <div class="empty-state">
+                <div class="empty-icon">📭</div>
+                <p>No books yet. Create one above!</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- ─── Right: Book Detail ──────────────────────────────────────── -->
+      <div class="panel" id="detail-panel">
+        <div class="panel-body">
+          <div class="empty-state" id="detail-empty">
+            <div class="empty-icon">👈</div>
+            <strong>Select a book</strong>
+            <p>Click any book on the left to see details, chapters, and controls.</p>
+          </div>
+          <div id="detail-content" style="display:none;">
+
+            <!-- Book Header -->
+            <div class="detail-header">
+              <div class="detail-title" id="d-title"></div>
+              <div class="detail-actions">
+                <button class="btn btn-primary btn-sm" id="run-btn" onclick="runPipeline()">
+                  ▶ Run Pipeline
+                </button>
+              </div>
+            </div>
+
+            <!-- Pipeline Progress Track -->
+            <div class="pipeline-track" id="pipeline-track">
+              <div class="pipeline-step">
+                <div class="step-dot" id="step-outline">📝</div>
+                <div class="step-label">Outline</div>
+              </div>
+              <div class="pipeline-step">
+                <div class="step-dot" id="step-review">🔍</div>
+                <div class="step-label">Review</div>
+              </div>
+              <div class="pipeline-step">
+                <div class="step-dot" id="step-chapters">✍️</div>
+                <div class="step-label">Chapters</div>
+              </div>
+              <div class="pipeline-step">
+                <div class="step-dot" id="step-compile">📦</div>
+                <div class="step-label">Compile</div>
+              </div>
+              <div class="pipeline-step">
+                <div class="step-dot" id="step-done">🎉</div>
+                <div class="step-label">Done</div>
+              </div>
+            </div>
+
+            <!-- Tabs -->
+            <div class="tabs">
+              <button class="tab active" onclick="showTab('outline')" id="tab-outline">Outline</button>
+              <button class="tab" onclick="showTab('chapters')" id="tab-chapters">Chapters</button>
+              <button class="tab" onclick="showTab('settings')" id="tab-settings">Settings</button>
+            </div>
+
+            <!-- Tab: Outline -->
+            <div id="view-outline">
+              <div class="form-group">
+                <label>Generated Outline</label>
+                <div class="outline-box" id="d-outline">No outline generated yet.</div>
+              </div>
+              <div class="edit-section">
+                <div class="edit-section-title">📝 Post-Outline Editor Notes</div>
+                <div class="form-group">
+                  <label>Notes (triggers outline regeneration)</label>
+                  <textarea id="d-notes-after" placeholder="e.g. Add a chapter on ethics, expand Chapter 3…"></textarea>
+                </div>
+                <div class="form-group">
+                  <label>Outline Status</label>
+                  <select id="d-outline-status">
+                    <option value="no_notes_needed">No Notes Needed — Proceed</option>
+                    <option value="yes">Yes — Waiting for my notes</option>
+                    <option value="no">No — Paused</option>
+                  </select>
+                </div>
+                <button class="btn btn-primary btn-sm" onclick="saveOutlineNotes()">💾 Save & Re-run</button>
+              </div>
+            </div>
+
+            <!-- Tab: Chapters -->
+            <div id="view-chapters" style="display:none;">
+              <div id="chapters-list">
+                <div class="empty-state" style="padding:30px 0;">
+                  <div class="empty-icon">✍️</div>
+                  <p>No chapters yet. Run the pipeline to generate them.</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Tab: Settings -->
+            <div id="view-settings" style="display:none;">
+              <div class="edit-section">
+                <div class="edit-section-title">📋 Notes Before Outline</div>
+                <textarea id="d-notes-before" rows="3" placeholder="Initial editor notes that guide outline generation…"></textarea>
+              </div>
+              <div class="edit-section">
+                <div class="edit-section-title">🔎 Final Review</div>
+                <div class="form-group">
+                  <label>Final Review Notes</label>
+                  <textarea id="d-final-notes" rows="2" placeholder="Any final notes before compilation…"></textarea>
+                </div>
+                <div class="form-group">
+                  <label>Final Review Status</label>
+                  <select id="d-final-status">
+                    <option value="no_notes_needed">No Notes Needed — Compile</option>
+                    <option value="yes">Yes — Waiting for notes</option>
+                    <option value="no">No — Paused</option>
+                  </select>
+                </div>
+              </div>
+              <button class="btn btn-primary btn-sm" onclick="saveSettings()">💾 Save Settings</button>
+              <div id="d-output-link" style="margin-top:16px; display:none;">
+                <a id="d-output-url" href="#" target="_blank" class="btn btn-ghost btn-sm">⬇ Download .docx</a>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+</div>
+
+<!-- Toast container -->
+<div id="toast-container"></div>
+
+<!-- ─── JavaScript ─────────────────────────────────────────────────────────── -->
+<script>
+  const API = 'http://localhost:5000/api';
+  let selectedBookId = null;
+  let allBooks = [];
+  let autoRefreshTimer = null;
+
+  // ─── API Health ──────────────────────────────────────────────────────────
+  async function checkHealth() {
+    try {
+      const r = await fetch(`${API}/health`);
+      const ok = r.ok;
+      document.getElementById('api-dot').className = 'api-dot' + (ok ? '' : ' error');
+      document.getElementById('api-status').textContent = ok ? 'API Connected' : 'API Offline';
+      return ok;
+    } catch {
+      document.getElementById('api-dot').className = 'api-dot error';
+      document.getElementById('api-status').textContent = 'API Offline';
+      return false;
+    }
+  }
+
+  // ─── Toast ───────────────────────────────────────────────────────────────
+  function toast(msg, type = 'info') {
+    const icons = { success: '✅', error: '❌', info: 'ℹ️' };
+    const el = document.createElement('div');
+    el.className = `toast ${type}`;
+    el.innerHTML = `<span>${icons[type]}</span><span>${msg}</span>`;
+    document.getElementById('toast-container').appendChild(el);
+    setTimeout(() => el.remove(), 4000);
+  }
+
+  // ─── State Badge ─────────────────────────────────────────────────────────
+  function stateBadge(state) {
+    const map = {
+      pending:              ['badge-pending',    '⏳ Pending'],
+      outline_pending:      ['badge-outline',    '📝 Generating Outline'],
+      outline_review:       ['badge-outline',    '🔍 Outline Review'],
+      chapters_in_progress: ['badge-chapters',   '✍️ Writing Chapters'],
+      compilation:          ['badge-compilation','📦 Compiling'],
+      done:                 ['badge-done',       '✅ Done'],
+      paused:               ['badge-paused',     '⏸️ Paused'],
+    };
+    const [cls, label] = map[state] || ['badge-pending', '⏳ ' + (state || 'Unknown')];
+    return `<span class="badge ${cls}">${label}</span>`;
+  }
+
+  // ─── Pipeline Steps ───────────────────────────────────────────────────────
+  function updatePipelineTrack(state) {
+    const steps = ['step-outline','step-review','step-chapters','step-compile','step-done'];
+    const activeIdx = {
+      pending: 0, outline_pending: 0, outline_review: 1,
+      chapters_in_progress: 2, compilation: 3, done: 4, paused: -1,
+    }[state] ?? 0;
+
+    steps.forEach((id, i) => {
+      const el = document.getElementById(id);
+      el.className = 'step-dot';
+      if (state === 'paused') { if (i === activeIdx || activeIdx === -1) el.classList.add('paused'); }
+      else if (i < activeIdx) el.classList.add('done');
+      else if (i === activeIdx) el.classList.add('active');
+    });
+  }
+
+  // ─── Load Books ───────────────────────────────────────────────────────────
+  async function loadBooks() {
+    try {
+      const r = await fetch(`${API}/books`);
+      const j = await r.json();
+      allBooks = j.data || [];
+      renderBookList();
+      updateStats();
+    } catch (e) {
+      toast('Failed to load books — is the API server running?', 'error');
+    }
+  }
+
+  function updateStats() {
+    document.getElementById('stat-total').textContent  = allBooks.length;
+    document.getElementById('stat-done').textContent   = allBooks.filter(b => b.pipeline_state === 'done').length;
+    document.getElementById('stat-active').textContent = allBooks.filter(b => !['done','paused','pending'].includes(b.pipeline_state)).length;
+    document.getElementById('stat-paused').textContent = allBooks.filter(b => b.pipeline_state === 'paused').length;
+    document.getElementById('book-count').textContent  = `${allBooks.length} book${allBooks.length !== 1 ? 's' : ''}`;
+  }
+
+  function renderBookList() {
+    const container = document.getElementById('book-list');
+    if (!allBooks.length) {
+      container.innerHTML = `<div class="empty-state"><div class="empty-icon">📭</div><p>No books yet. Create one!</p></div>`;
+      return;
+    }
+    container.innerHTML = allBooks.map(b => `
+      <div class="book-item ${b.id === selectedBookId ? 'active' : ''}" onclick="selectBook('${b.id}')">
+        <div class="book-item-title">${escHtml(b.title)}</div>
+        <div class="book-item-meta">
+          ${stateBadge(b.pipeline_state)}
+          <span style="font-size:11px;color:var(--text-faint);">${timeAgo(b.updated_at)}</span>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  // ─── Select Book ──────────────────────────────────────────────────────────
+  async function selectBook(id) {
+    selectedBookId = id;
+    renderBookList();
+    await loadBookDetail(id);
+  }
+
+  async function loadBookDetail(id) {
+    document.getElementById('detail-empty').style.display = 'none';
+    document.getElementById('detail-content').style.display = 'block';
+
+    try {
+      const [bookRes, chRes] = await Promise.all([
+        fetch(`${API}/books/${id}`).then(r => r.json()),
+        fetch(`${API}/books/${id}/chapters`).then(r => r.json()),
+      ]);
+      const book     = bookRes.data;
+      const chapters = chRes.data || [];
+
+      document.getElementById('d-title').textContent = book.title;
+      document.getElementById('d-outline').textContent = book.outline || 'No outline generated yet.';
+      document.getElementById('d-notes-after').value   = book.notes_on_outline_after || '';
+      document.getElementById('d-notes-before').value  = book.notes_on_outline_before || '';
+      document.getElementById('d-final-notes').value  = book.final_review_notes || '';
+      setSelectValue('d-outline-status', book.status_outline_notes || 'no');
+      setSelectValue('d-final-status', book.final_review_notes_status || 'no');
+
+      updatePipelineTrack(book.pipeline_state || 'pending');
+      renderChapters(chapters);
+
+      // Output link
+      const outLink = document.getElementById('d-output-link');
+      if (book.output_file_url) {
+        outLink.style.display = 'block';
+        document.getElementById('d-output-url').href = book.output_file_url;
+      } else {
+        outLink.style.display = 'none';
+      }
+    } catch(e) {
+      toast('Failed to load book details.', 'error');
+    }
+  }
+
+  // ─── Chapters ─────────────────────────────────────────────────────────────
+  function renderChapters(chapters) {
+    const container = document.getElementById('chapters-list');
+    if (!chapters.length) {
+      container.innerHTML = `<div class="empty-state" style="padding:30px 0;"><div class="empty-icon">✍️</div><p>No chapters yet. Run the pipeline to generate them.</p></div>`;
+      return;
+    }
+    container.innerHTML = chapters.map(ch => `
+      <div class="chapter-item">
+        <div class="chapter-header" onclick="toggleChapter(${ch.chapter_number})">
+          <span class="chapter-num">CH.${ch.chapter_number}</span>
+          <span class="chapter-title-text">${escHtml(ch.title || 'Untitled')}</span>
+          <span class="badge ${ch.status === 'generated' ? 'badge-done' : 'badge-pending'}" style="margin-right:8px;">${ch.status}</span>
+          <span class="chapter-chevron" id="chevron-${ch.chapter_number}">▼</span>
+        </div>
+        <div class="chapter-body" id="chapter-body-${ch.chapter_number}">
+          <div class="chapter-content">${escHtml((ch.content || '').substring(0, 800))}${ch.content && ch.content.length > 800 ? '\n…(truncated)' : ''}</div>
+          ${ch.summary ? `<div class="chapter-summary">📋 <strong>Summary:</strong> ${escHtml(ch.summary)}</div>` : ''}
+          <div class="chapter-regen-form">
+            <input type="text" id="regen-notes-${ch.chapter_number}" placeholder="Add revision notes (optional)…" />
+            <button class="btn btn-ghost btn-sm" onclick="regenChapter(${ch.chapter_number})">🔄 Regenerate</button>
+          </div>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function toggleChapter(num) {
+    const body    = document.getElementById(`chapter-body-${num}`);
+    const chevron = document.getElementById(`chevron-${num}`);
+    const open    = body.classList.toggle('open');
+    chevron.classList.toggle('open', open);
+  }
+
+  async function regenChapter(num) {
+    const notes = document.getElementById(`regen-notes-${num}`).value.trim();
+    try {
+      await fetch(`${API}/books/${selectedBookId}/chapters/${num}/run`, {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ chapter_notes: notes }),
+      });
+      toast(`Chapter ${num} regeneration started!`, 'success');
+      setTimeout(() => loadBookDetail(selectedBookId), 2000);
+    } catch {
+      toast('Failed to regenerate chapter.', 'error');
+    }
+  }
+
+  // ─── Create Book ──────────────────────────────────────────────────────────
+  async function createBook() {
+    const title  = document.getElementById('nb-title').value.trim();
+    const notes  = document.getElementById('nb-notes-before').value.trim();
+    const oStat  = document.getElementById('nb-outline-status').value;
+    const fStat  = document.getElementById('nb-final-status').value;
+
+    if (!title) { toast('Title is required.', 'error'); return; }
+    if (!notes) { toast('Notes before outline are required.', 'error'); return; }
+
+    const btn = document.getElementById('create-btn-text');
+    btn.innerHTML = '<span class="spinner"></span> Creating…';
+
+    try {
+      const r = await fetch(`${API}/books`, {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({
+          title,
+          notes_on_outline_before: notes,
+          status_outline_notes: oStat,
+          final_review_notes_status: fStat,
+        }),
+      });
+      const j = await r.json();
+      if (!j.success) throw new Error(j.error);
+
+      toast(`Book "${title}" created!`, 'success');
+      document.getElementById('nb-title').value = '';
+      document.getElementById('nb-notes-before').value = '';
+
+      // Auto-run pipeline
+      await fetch(`${API}/books/${j.data.id}/run`, { method: 'POST' });
+      toast('Pipeline started automatically!', 'info');
+
+      await loadBooks();
+      selectBook(j.data.id);
+    } catch(e) {
+      toast('Failed to create book: ' + e.message, 'error');
+    } finally {
+      btn.textContent = 'Create & Start Pipeline';
+    }
+  }
+
+  // ─── Run Pipeline ─────────────────────────────────────────────────────────
+  async function runPipeline() {
+    if (!selectedBookId) return;
+    const btn = document.getElementById('run-btn');
+    btn.innerHTML = '<span class="spinner"></span> Running…';
+    btn.disabled = true;
+    try {
+      await fetch(`${API}/books/${selectedBookId}/run`, { method: 'POST' });
+      toast('Pipeline triggered!', 'success');
+      setTimeout(() => loadBookDetail(selectedBookId), 2000);
+    } catch {
+      toast('Failed to run pipeline.', 'error');
+    } finally {
+      btn.innerHTML = '▶ Run Pipeline';
+      btn.disabled = false;
+    }
+  }
+
+  // ─── Save Outline Notes ───────────────────────────────────────────────────
+  async function saveOutlineNotes() {
+    if (!selectedBookId) return;
+    const payload = {
+      notes_on_outline_after: document.getElementById('d-notes-after').value,
+      status_outline_notes:   document.getElementById('d-outline-status').value,
+    };
+    try {
+      await fetch(`${API}/books/${selectedBookId}`, {
+        method: 'PUT',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify(payload),
+      });
+      toast('Notes saved! Re-running pipeline…', 'success');
+      await fetch(`${API}/books/${selectedBookId}/run`, { method: 'POST' });
+      setTimeout(() => loadBookDetail(selectedBookId), 2000);
+    } catch { toast('Save failed.', 'error'); }
+  }
+
+  // ─── Save Settings ────────────────────────────────────────────────────────
+  async function saveSettings() {
+    if (!selectedBookId) return;
+    const payload = {
+      notes_on_outline_before: document.getElementById('d-notes-before').value,
+      final_review_notes:      document.getElementById('d-final-notes').value,
+      final_review_notes_status: document.getElementById('d-final-status').value,
+    };
+    try {
+      await fetch(`${API}/books/${selectedBookId}`, {
+        method: 'PUT',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify(payload),
+      });
+      toast('Settings saved!', 'success');
+    } catch { toast('Save failed.', 'error'); }
+  }
+
+  // ─── Tabs ─────────────────────────────────────────────────────────────────
+  function showTab(name) {
+    ['outline','chapters','settings'].forEach(t => {
+      document.getElementById(`view-${t}`).style.display  = t === name ? 'block' : 'none';
+      document.getElementById(`tab-${t}`).classList.toggle('active', t === name);
+    });
+    if (name === 'chapters' && selectedBookId) {
+      fetch(`${API}/books/${selectedBookId}/chapters`).then(r => r.json()).then(j => renderChapters(j.data || []));
+    }
+  }
+
+  // ─── Helpers ──────────────────────────────────────────────────────────────
+  function escHtml(s) {
+    return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  function setSelectValue(id, val) {
+    const el = document.getElementById(id);
+    for (const opt of el.options) { if (opt.value === val) { opt.selected = true; break; } }
+  }
+
+  function timeAgo(iso) {
+    if (!iso) return '';
+    const diff = (Date.now() - new Date(iso)) / 1000;
+    if (diff < 60) return 'just now';
+    if (diff < 3600) return `${Math.floor(diff/60)}m ago`;
+    if (diff < 86400) return `${Math.floor(diff/3600)}h ago`;
+    return `${Math.floor(diff/86400)}d ago`;
+  }
+
+  function refreshAll() {
+    loadBooks();
+    if (selectedBookId) loadBookDetail(selectedBookId);
+    toast('Refreshed!', 'info');
+  }
+
+  // ─── Auto-refresh every 15s ───────────────────────────────────────────────
+  function startAutoRefresh() {
+    autoRefreshTimer = setInterval(() => {
+      loadBooks();
+      if (selectedBookId) loadBookDetail(selectedBookId);
+    }, 15000);
+  }
+
+  // ─── Init ─────────────────────────────────────────────────────────────────
+  async function init() {
+    await checkHealth();
+    await loadBooks();
+    startAutoRefresh();
+    setInterval(checkHealth, 30000);
+  }
+
+  init();
+</script>
+</body>
+</html>
